@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USD/ZAR AI Trading Bot</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #0a0e27;
+            --bg-card: #141b34;
+            --accent-green: #00ff88;
+            --accent-red: #ff4757;
+            --accent-blue: #1e90ff;
+            --text-muted: #8b93a7;
+        }
+
+        body {
+            background: var(--bg-dark);
+            color: #fff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .dashboard-card {
+            background: var(--bg-card);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        .stat-card {
+            background: linear-gradient(135deg, var(--bg-card) 0%, rgba(20, 27, 52, 0.8) 100%);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            transition: transform 0.3s;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            margin: 10px 0;
+        }
+
+        .stat-label {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+        }
+
+        .positive { color: var(--accent-green); }
+        .negative { color: var(--accent-red); }
+
+        #chart {
+            height: 400px;
+            position: relative;
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .trade-log {
+            max-height: 300px;
+            overflow-y: auto;
+            background: var(--bg-card);
+            border-radius: 8px;
+            padding: 15px;
+        }
+
+        .trade-item {
+            padding: 10px;
+            margin-bottom: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 6px;
+            border-left: 3px solid;
+        }
+
+        .trade-item.buy { border-left-color: var(--accent-green); }
+        .trade-item.sell { border-left-color: var(--accent-red); }
+
+        .btn-trade {
+            padding: 12px 30px;
+            font-weight: bold;
+            border-radius: 8px;
+            transition: all 0.3s;
+        }
+
+        .btn-buy {
+            background: var(--accent-green);
+            color: #000;
+        }
+
+        .btn-buy:hover {
+            background: #00dd77;
+            transform: scale(1.05);
+        }
+
+        .btn-sell {
+            background: var(--accent-red);
+            color: #fff;
+        }
+
+        .btn-sell:hover {
+            background: #ff3344;
+            transform: scale(1.05);
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        .status-active { background: var(--accent-green); }
+        .status-inactive { background: var(--text-muted); }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .ai-signal {
+            padding: 15px;
+            background: linear-gradient(135deg, rgba(30, 144, 255, 0.2) 0%, rgba(30, 144, 255, 0.05) 100%);
+            border: 1px solid rgba(30, 144, 255, 0.3);
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+
+        .signal-strength {
+            height: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 5px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .signal-bar {
+            height: 100%;
+            transition: width 0.5s;
+            border-radius: 5px;
+        }
+
+        .signal-buy { background: var(--accent-green); }
+        .signal-sell { background: var(--accent-red); }
+
+        .scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .scrollbar::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid py-4">
+        <div class="row mb-4">
+            <div class="col-12">
+                <h1 class="text-center mb-3">
+                    <i class="fas fa-robot me-2"></i>USD/ZAR AI Trading Bot
+                </h1>
+                <div class="text-center">
+                    <span class="status-indicator" id="statusIndicator"></span>
+                    <span id="botStatus">Bot Stopped</span>
+                    <button class="btn btn-success btn-sm ms-3" id="startStopBtn" onclick="toggleBot()">
+                        <i class="fas fa-play me-1"></i>Start Bot
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-label">Current Rate</div>
+                    <div class="stat-value" id="currentRate">18.4500</div>
+                    <small id="rateChange" class="positive">+0.05%</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-label">Portfolio Value</div>
+                    <div class="stat-value">$<span id="portfolioValue">10000</span></div>
+                    <small id="portfolioChange" class="positive">+2.5%</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-label">Total Profit/Loss</div>
+                    <div class="stat-value positive">$<span id="totalPnL">250</span></div>
+                    <small>24h Performance</small>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="stat-card">
+                    <div class="stat-label">Win Rate</div>
+                    <div class="stat-value"><span id="winRate">68</span>%</div>
+                    <small><span id="totalTrades">25</span> Trades</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="dashboard-card">
+                    <h5 class="mb-3"><i class="fas fa-chart-line me-2"></i>Price Chart</h5>
+                    <div id="chart">
+                        <canvas id="priceChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h5 class="mb-3"><i class="fas fa-history me-2"></i>Trade History</h5>
+                    <div class="trade-log scrollbar" id="tradeLog">
+                        <p class="text-muted">No trades yet. AI bot will start trading automatically.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="dashboard-card">
+                    <h5 class="mb-3"><i class="fas fa-brain me-2"></i>AI Signals</h5>
+                    <div class="ai-signal">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span><strong>Current Signal:</strong></span>
+                            <span id="currentSignal" class="badge bg-success">HOLD</span>
+                        </div>
+                        <div class="mt-2">
+                            <small class="text-muted">Confidence:</small>
+                            <div class="signal-strength">
+                                <div class="signal-bar signal-buy" id="signalBar" style="width: 0%"></div>
+                            </div>
+                            <div class="text-center mt-1">
+                                <small id="confidenceValue">0%</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Trading Amount (USD)</label>
+                        <input type="number" class="form-control" id="tradeAmount" value="100" min="10">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Auto-Trade</label>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="autoTradeToggle" checked>
+                            <label class="form-check-label" for="autoTradeToggle">
+                                Enable Automated Trading
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="d-grid gap-2">
+                        <button class="btn btn-trade btn-buy" onclick="executeTrade('BUY')">
+                            <i class="fas fa-arrow-up me-2"></i>Manual Buy
+                        </button>
+                        <button class="btn btn-trade btn-sell" onclick="executeTrade('SELL')">
+                            <i class="fas fa-arrow-down me-2"></i>Manual Sell
+                        </button>
+                    </div>
+                </div>
+
+                <div class="dashboard-card">
+                    <h5 class="mb-3"><i class="fas fa-cog me-2"></i>Bot Settings</h5>
+                    <div class="mb-3">
+                        <label class="form-label">Risk Level</label>
+                        <select class="form-select" id="riskLevel">
+                            <option value="low">Low (Conservative)</option>
+                            <option value="medium" selected>Medium (Balanced)</option>
+                            <option value="high">High (Aggressive)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Stop Loss (%)</label>
+                        <input type="number" class="form-control" id="stopLoss" value="2" min="0.5" max="10" step="0.5">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Take Profit (%)</label>
+                        <input type="number" class="form-control" id="takeProfit" value="3" min="1" max="20" step="0.5">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.3.0/chart.umd.min.js"></script>
+    <script>
+        // Trading Bot State
+        const botState = {
+            balance: 10000,
+            position: null,
+            trades: [],
+            currentPrice: 18.45,
+            priceHistory: [],
+            autoTrade: true,
+            isRunning: false,
+            interval: null
+        };
+
+        // Mock API - Simulates real-time price data
+        class MockAPI {
+            constructor() {
+                this.basePrice = 18.45;
+                this.volatility = 0.002;
+            }
+
+            getPrice() {
+                const change = (Math.random() - 0.5) * this.volatility * this.basePrice;
+                this.basePrice += change;
+                this.basePrice = Math.max(17.5, Math.min(19.5, this.basePrice));
+                return parseFloat(this.basePrice.toFixed(4));
+            }
+
+            getHistoricalData(points = 50) {
+                const data = [];
+                let price = 18.40;
+                for (let i = 0; i < points; i++) {
+                    price += (Math.random() - 0.5) * 0.05;
+                    data.push(parseFloat(price.toFixed(4)));
+                }
+                return data;
+            }
+        }
+
+        const api = new MockAPI();
+
+        // AI Trading Strategy
+        class TradingAI {
+            constructor() {
+                this.indicators = {
+                    sma: [],
+                    rsi: 50,
+                    trend: 'neutral'
+                };
+            }
+
+            calculateSMA(prices, period) {
+                if (prices.length < period) return prices[prices.length - 1];
+                const slice = prices.slice(-period);
+                return slice.reduce((a, b) => a + b) / period;
+            }
+
+            calculateRSI(prices, period = 14) {
+                if (prices.length < period + 1) return 50;
+                
+                let gains = 0, losses = 0;
+                for (let i = prices.length - period; i < prices.length; i++) {
+                    const change = prices[i] - prices[i - 1];
+                    if (change > 0) gains += change;
+                    else losses += Math.abs(change);
+                }
+                
+                const avgGain = gains / period;
+                const avgLoss = losses / period;
+                const rs = avgGain / (avgLoss || 1);
+                return 100 - (100 / (1 + rs));
+            }
+
+            analyze(prices) {
+                const sma20 = this.calculateSMA(prices, 20);
+                const sma50 = this.calculateSMA(prices, 50);
+                const currentPrice = prices[prices.length - 1];
+                this.indicators.rsi = this.calculateRSI(prices);
+
+                let signal = 'HOLD';
+                let confidence = 50;
+
+                // RSI Strategy
+                if (this.indicators.rsi < 30) {
+                    signal = 'BUY';
+                    confidence = 70 + (30 - this.indicators.rsi);
+                } else if (this.indicators.rsi > 70) {
+                    signal = 'SELL';
+                    confidence = 60 + (this.indicators.rsi - 70);
+                }
+
+                // SMA Crossover Strategy
+                if (sma20 > sma50 && currentPrice > sma20) {
+                    if (signal === 'BUY') confidence += 10;
+                    else signal = 'BUY';
+                } else if (sma20 < sma50 && currentPrice < sma20) {
+                    if (signal === 'SELL') confidence += 10;
+                    else signal = 'SELL';
+                }
+
+                // Trend Detection
+                const recentPrices = prices.slice(-10);
+                const trend = recentPrices[recentPrices.length - 1] > recentPrices[0] ? 'up' : 'down';
+                
+                if (trend === 'up' && signal === 'BUY') confidence += 5;
+                if (trend === 'down' && signal === 'SELL') confidence += 5;
+
+                return { signal, confidence: Math.min(95, confidence) };
+            }
+        }
+
+        const ai = new TradingAI();
+
+        // Chart Setup
+        const ctx = document.getElementById('priceChart').getContext('2d');
+        const chartData = {
+            labels: [],
+            datasets: [{
+                label: 'USD/ZAR',
+                data: [],
+                borderColor: '#1e90ff',
+                backgroundColor: 'rgba(30, 144, 255, 0.1)',
+                borderWidth: 2,
+                tension: 0.4,
+                fill: true
+            }]
+        };
+
+        const chart = new Chart(ctx, {
+            type: 'line',
+            data: chartData,
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    y: {
+                        ticks: { color: '#8b93a7' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                    },
+                    x: {
+                        ticks: { color: '#8b93a7' },
+                        grid: { color: 'rgba(255, 255, 255, 0.1)' }
+                    }
+                }
+            }
+        });
+
+        // Initialize with historical data
+        const historicalData = api.getHistoricalData();
+        historicalData.forEach((price, i) => {
+            botState.priceHistory.push(price);
+            chartData.labels.push(i);
+            chartData.datasets[0].data.push(price);
+        });
+        chart.update();
+
+        // Execute Trade
+        function executeTrade(type) {
+            const amount = parseFloat(document.getElementById('tradeAmount').value);
+            const price = botState.currentPrice;
+
+            const trade = {
+                type,
+                price,
+                amount,
+                time: new Date().toLocaleTimeString(),
+                pnl: 0
+            };
+
+            if (type === 'BUY') {
+                botState.position = { price, amount };
+            } else if (type === 'SELL' && botState.position) {
+                trade.pnl = (price - botState.position.price) * botState.position.amount;
+                botState.balance += trade.pnl;
+                botState.position = null;
+            }
+
+            botState.trades.unshift(trade);
+            updateTradeLog();
+            updateStats();
+        }
+
+        // Update Trade Log
+        function updateTradeLog() {
+            const log = document.getElementById('tradeLog');
+            log.innerHTML = '';
+
+            botState.trades.slice(0, 10).forEach(trade => {
+                const item = document.createElement('div');
+                item.className = `trade-item ${trade.type.toLowerCase()}`;
+                item.innerHTML = `
+                    <div class="d-flex justify-content-between">
+                        <strong>${trade.type}</strong>
+                        <span>${trade.time}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mt-1">
+                        <span>Price: ${trade.price.toFixed(4)}</span>
+                        <span class="${trade.pnl >= 0 ? 'positive' : 'negative'}">
+                            ${trade.pnl ? (trade.pnl >= 0 ? '+' : '') + trade.pnl.toFixed(2) : '-'}
+                        </span>
+                    </div>
+                `;
+                log.appendChild(item);
+            });
+        }
+
+        // Update Statistics
+        function updateStats() {
+            document.getElementById('portfolioValue').textContent = botState.balance.toFixed(2);
+            
+            const totalPnL = botState.balance - 10000;
+            document.getElementById('totalPnL').textContent = Math.abs(totalPnL).toFixed(2);
+            document.getElementById('totalPnL').parentElement.className = `stat-value ${totalPnL >= 0 ? 'positive' : 'negative'}`;
+            
+            const winningTrades = botState.trades.filter(t => t.pnl > 0).length;
+            const totalTrades = botState.trades.filter(t => t.pnl !== 0).length;
+            const winRate = totalTrades > 0 ? ((winningTrades / totalTrades) * 100).toFixed(0) : 0;
+            
+            document.getElementById('winRate').textContent = winRate;
+            document.getElementById('totalTrades').textContent = botState.trades.length;
+        }
+
+        // Update Price
+        function updatePrice() {
+            const newPrice = api.getPrice();
+            botState.currentPrice = newPrice;
+            botState.priceHistory.push(newPrice);
+
+            // Update chart
+            chartData.labels.push(chartData.labels.length);
+            chartData.datasets[0].data.push(newPrice);
+
+            if (chartData.labels.length > 50) {
+                chartData.labels.shift();
+                chartData.datasets[0].data.shift();
+            }
+
+            chart.update('none');
+
+            // Update UI
+            document.getElementById('currentRate').textContent = newPrice.toFixed(4);
+
+            // AI Analysis
+            const analysis = ai.analyze(botState.priceHistory);
+            document.getElementById('currentSignal').textContent = analysis.signal;
+            document.getElementById('currentSignal').className = `badge bg-${analysis.signal === 'BUY' ? 'success' : analysis.signal === 'SELL' ? 'danger' : 'secondary'}`;
+            document.getElementById('confidenceValue').textContent = analysis.confidence.toFixed(0) + '%';
+            document.getElementById('signalBar').style.width = analysis.confidence + '%';
+            document.getElementById('signalBar').className = `signal-bar signal-${analysis.signal === 'BUY' ? 'buy' : 'sell'}`;
+
+            // Auto-trade logic
+            const autoTrade = document.getElementById('autoTradeToggle').checked;
+            if (autoTrade && analysis.confidence > 75) {
+                if (analysis.signal === 'BUY' && !botState.position) {
+                    executeTrade('BUY');
+                } else if (analysis.signal === 'SELL' && botState.position) {
+                    executeTrade('SELL');
+                }
+            }
+
+            // Check stop loss and take profit
+            if (botState.position) {
+                const stopLoss = parseFloat(document.getElementById('stopLoss').value) / 100;
+                const takeProfit = parseFloat(document.getElementById('takeProfit').value) / 100;
+                const change = (newPrice - botState.position.price) / botState.position.price;
+
+                if (change <= -stopLoss || change >= takeProfit) {
+                    executeTrade('SELL');
+                }
+            }
+        }
+
+        // Toggle Bot Start/Stop
+        function toggleBot() {
+            if (botState.isRunning) {
+                stopBot();
+            } else {
+                startBot();
+            }
+        }
+
+        function startBot() {
+            botState.isRunning = true;
+            botState.interval = setInterval(updatePrice, 2000);
+            
+            document.getElementById('botStatus').textContent = 'Bot Active';
+            document.getElementById('statusIndicator').className = 'status-indicator status-active';
+            document.getElementById('startStopBtn').innerHTML = '<i class="fas fa-stop me-1"></i>Stop Bot';
+            document.getElementById('startStopBtn').className = 'btn btn-danger btn-sm ms-3';
+        }
+
+        function stopBot() {
+            botState.isRunning = false;
+            clearInterval(botState.interval);
+            
+            document.getElementById('botStatus').textContent = 'Bot Stopped';
+            document.getElementById('statusIndicator').className = 'status-indicator status-inactive';
+            document.getElementById('startStopBtn').innerHTML = '<i class="fas fa-play me-1"></i>Start Bot';
+            document.getElementById('startStopBtn').className = 'btn btn-success btn-sm ms-3';
+        }
+
+        // Start bot
+        setInterval(updatePrice, 2000);
+        updateStats();
+    </script>
+</body>
+</html>
